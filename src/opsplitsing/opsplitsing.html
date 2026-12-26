@@ -302,8 +302,8 @@
             <p>Stackvermogen door de rendementscurve geeft kilo's. De stackslijtage volgt uit de bedrijfsuren; starts en lastwisselingen kosten in het model geen extra slijtage.</p>
             <code>kg = stack-MWh ÷ kWh/kg</code></li>
           <li><span class="flow-n">F</span><h3>Kosten</h3>
-            <p>CAPEX met rente, vaste OPEX, stackvervanging en stroom, gedeeld door de waterstof per jaar.</p>
-            <code>LCOH = kosten ÷ kg per jaar</code></li>
+            <p>De installatie kost elk jaar een percentage van de aanschafprijs: aflossing met rente, vaste OPEX en een reservering voor nieuwe stacks. Daar komt de stroom bij. Dat geheel deel je door de kilo's van dat jaar.</p>
+            <code>LCOH = (CAPEX × jaarpercentage + stroom × prijs) ÷ kg</code></li>
         </ol>
 
         <div class="explain-grid">

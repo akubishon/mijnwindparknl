@@ -86,9 +86,9 @@ test('Excel reproduces published cost results and recalculates from numeric inpu
  const priceRow=rowFor(book,'Aannames','stroomprijs_eur_mwh'),changed=evaluator(book,{['Aannames!C'+priceRow]:188.91});
  const expected=fixture.rijen[0].lcoh_eur_kg+(fixture.rijen[0].verbruik_mwh+fixture.rijen[0].standby_mwh)*100/(fixture.rijen[0].waterstof_t*1000);
  close(changed('Narekenen','D'+row),expected,1e-10,'changing a price affects the formula result');
- // Slijtage-uren zijn een SUM over de uren per module.
- const eq=rowFor(book,'Jaarinvoer','eq');assert.match(book.Jaarinvoer['G'+eq].expression,/^SUM\(G\d+:G\d+\)$/);
- close(book.Jaarinvoer['G'+eq].value,fixture.rijen[1].eq_uren_per_module.reduce((s,v)=>s+v,0));
+ // De gemiddelde bedrijfsuren zijn een SUM over de uren per module, gedeeld door het aantal modules.
+ const eq=rowFor(book,'Jaarinvoer','eq');assert.match(book.Jaarinvoer['G'+eq].expression,/^SUM\(G\d+:G\d+\)\/G\d+$/);
+ close(book.Jaarinvoer['G'+eq].value,fixture.rijen[1].eq_uren_per_module.reduce((s,v)=>s+v,0)/fixture.rijen[1].modules);
  for(const label of ['capex_meur','kapitaal_meur_jaar','lcoh_eur_kg']){const n=rowFor(book,'Controle',label);close(book.Controle['E'+n].value,0,1e-7);close(book.Controle['F'+n].value,0,1e-7);}
 });
 

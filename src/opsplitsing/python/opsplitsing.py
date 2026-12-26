@@ -714,19 +714,29 @@ def crf(a: Aannames) -> float:
     return a.rente / (1 - (1 + a.rente) ** -a.looptijd_jaar) if a.rente else 1 / a.looptijd_jaar
 
 
+def stack_share(result: dict, a: Aannames) -> float:
+    """Deel van de CAPEX dat per jaar opzij gaat voor nieuwe stacks: stackaandeel × gemiddelde bedrijfsuren / levensduur."""
+    hours = sum(result["eq_uren_per_module"]) / result["modules"]
+    return a.stack_aandeel * hours / a.stack_levensduur_uur
+
+
+def yearly_share(result: dict, a: Aannames) -> float:
+    """Jaarpercentage: het deel van de CAPEX dat de installatie per jaar kost (aflossing met rente + OPEX + stacks)."""
+    return crf(a) + a.opex_aandeel + stack_share(result, a)
+
+
 def economics(result: dict, a: Aannames) -> dict:
-    n = result["modules"]
-    capex = capex_eur(a, n)
-    module_capex = capex / n
-    # Continue benadering: elk equivalent bedrijfsuur verbruikt een deel van een stack.
-    stack = sum(a.stack_aandeel * module_capex * e / a.stack_levensduur_uur for e in result["eq_uren_per_module"])
+    """LCOH = (CAPEX × jaarpercentage + stroom × stroomprijs) / kilo's; een CAPEX-subsidie verlaagt alleen de aflossing."""
+    capex = capex_eur(a, result["modules"])
+    installation = capex * yearly_share(result, a) - subsidy_eur(a) * crf(a)
     power = (result["verbruik_mwh"] + result["standby_mwh"]) * power_price(a)
-    annual = (capex - subsidy_eur(a)) * crf(a) + a.opex_aandeel * capex + stack + power
+    annual = installation + power
+    stack = capex * stack_share(result, a)
     kg = result["waterstof_t"] * 1000
     wear = [e for e in result["eq_uren_per_module"] if e]
     return {"capex_meur": capex / 1e6, "stack_meur_jaar": stack / 1e6, "kosten_meur_jaar": annual / 1e6,
             "stroom_meur_jaar": power / 1e6,
-            "kapitaal_meur_jaar": ((capex - subsidy_eur(a)) * crf(a) + a.opex_aandeel * capex) / 1e6,
+            "kapitaal_meur_jaar": (installation - stack) / 1e6,
             "lcoh_eur_kg": annual / kg if kg else None,
             "netto_eur_kg": annual / kg - revenue_eur_kg(a) if kg else None,
             "jaren_tot_stackwissel": a.stack_levensduur_uur / max(wear) if wear else None,
@@ -756,12 +766,10 @@ def break_even(rows: list[dict], a: Aannames) -> None:
     single = rows[0]
     previous = None
     for row in rows:
-        wear = sum(row["eq_uren_per_module"]) / row["modules"] / a.stack_levensduur_uur
         power = (row["verbruik_mwh"] + row["standby_mwh"]) * power_price(a)
         target = (single["lcoh_eur_kg"] or 0) * row["waterstof_t"] * 1000
         # Bruto CAPEX; de subsidie is per kW en dus voor elke configuratie even groot.
-        row["capex_break_even_meur"] = ((target - power + subsidy_eur(a) * crf(a))
-                                        / (crf(a) + a.opex_aandeel + a.stack_aandeel * wear) / 1e6)
+        row["capex_break_even_meur"] = (target - power + subsidy_eur(a) * crf(a)) / yearly_share(row, a) / 1e6
         limit = fixed_cost_break_even(single, row, a)
         row["vaste_kosten_break_even_meur"] = limit
         # Onder een halve ton is het verschil afrondingsruis: dan loont opsplitsen niet, ook niet gratis.

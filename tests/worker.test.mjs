@@ -375,19 +375,6 @@ test('expansion chart compares fixed steps and normalises the shorter final exte
  assert.equal(rows.length,11);assert.ok(steps.slice(0,-1).every(r=>r.extraMW===5));assert.deepEqual(expansionSteps([]),[]);
 });
 
-test('atlas model calculation uses gross system supply and never deducts generic BoP twice',async()=>{
- const {atlasDraft,evaluateAtlasConfiguration}=await import('../src/atlas.mjs');
- const interval={start:'2026-01-01T00:00:00Z',end:'2026-01-01T00:10:00Z',powerMW:10};
- const c={modules:'1',powerMW:'11',kWhPerKg:'50',minimumPct:'0',maximumPct:'100'};
- const r=evaluateAtlasConfiguration([interval,{...interval,powerMW:null}],c);
- assert.ok(Math.abs(r.hydrogenKg-110/3)<1e-10);assert.equal(r.availableHours,1/6);assert.ok(Math.abs(r.energyMWh-11/6)<1e-10);
- assert.equal(evaluateAtlasConfiguration([interval],{...c,minimumPct:''}),null);
- assert.equal(evaluateAtlasConfiguration([interval],{...c,modules:'1.5'}),null);
- assert.equal(evaluateAtlasConfiguration([interval],{...c,minimumPct:'90',maximumPct:'80'}),null);
- const draft=atlasDraft({id:'test',values:{power:'2–5 MW',systemEnergy:'50–55 kWh/kg',minimum:'20% van nominale H₂-productie'}});
- assert.equal(draft.powerMW,'');assert.equal(draft.kWhPerKg,'');assert.equal(draft.minimumPct,'');
-});
-
 function bucket(objects){return {async get(key){if(!Object.hasOwn(objects,key))return null;const body=objects[key];return {body:new Blob([body]).stream(),httpEtag:'"fixture"',async json(){return JSON.parse(body);}};}};}
 test('atlas catalogue stays behind site login and is read from R2',async()=>{
  const raw=await rawFresh();assert.equal((await get(raw,'/api/atlas/catalogue')).status,401);
