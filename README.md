@@ -7,10 +7,11 @@ Browse recorded days at Windpark Fryslân, view hourly energy in MWh, inspect ex
 Requires Node.js 22+ and `unzip`. Keep `WP Fryslân.apk` in the parent directory, then run:
 
 ```sh
-node scripts/dev.mjs
+npm install
+npm run dev
 ```
 
-Open `http://localhost:8787` (the main site) or `http://atlas.localhost:8787` (the Atlas; browsers resolve `*.localhost` to this machine). The committed standalone worker includes the browser bundle, so no dependency installation is needed to run it. Local development reads the public client's configuration from the APK into memory. Alternatively supply `WPF_PUBLIC_CLIENT_KEY` and `WPF_FIREBASE_API_KEY` as environment variables. The server binds to loopback.
+Open `http://localhost:8787` (the main site) or `http://atlas.localhost:8787` (the Atlas; browsers resolve `*.localhost` to this machine). `worker/index.js` is generated and not in git: `npm run dev` and `npm test` compose it from `src/` first. Local development reads the public client's configuration from the APK into memory. Alternatively supply `WPF_PUBLIC_CLIENT_KEY` and `WPF_FIREBASE_API_KEY` as environment variables. The server binds to loopback.
 
 The whole site is behind the site password, so set `SITE_PASSWORD` (any value you choose locally) before starting, or the site stays locked. The dev server reads environment variables and a local `.env` (copy `.env.example`); variables already set take precedence. Optional: `RESEARCH_PASSWORD`, `KNMI_EDR_API_KEY` (KNMI measurements on the park pages) and `KNMI_OPEN_DATA_API_KEY` (live HARMONIE). Stored HARMONIE snapshots and the Waterstofatlas catalogue and datasheets live in R2 and are not available locally.
 
@@ -50,7 +51,7 @@ Eenmalig instellen:
    ```
 4. Koppel de repository in Cloudflare (Workers → mijnwindparknl → Settings → Builds).
 
-Daarna publiceert Cloudflare Workers Builds bij iedere push naar `main`; pull requests krijgen een preview. De build (`npm run build`) stelt `worker/index.js` eerst opnieuw samen uit `src/` en draait `npm test`; faalt een test, dan wordt er niets gepubliceerd. Handmatig kan ook met `npx wrangler deploy`.
+Daarna publiceert Cloudflare Workers Builds bij iedere push naar `main`; pull requests krijgen een preview. `worker/index.js` staat niet in git; `[build]` in `wrangler.toml` stelt hem ook bij een losse `wrangler deploy` samen. De build (`npm run build`) stelt `worker/index.js` eerst opnieuw samen uit `src/` en draait `npm test`; faalt een test, dan wordt er niets gepubliceerd. Handmatig kan ook met `npx wrangler deploy`.
 
 De site staat eerst op `https://mijnwindparknl.<account>.workers.dev`. Voor `mijnwindpark.nl` voeg je het domein toe aan Cloudflare, zet je bij de registrar de nameservers op die van Cloudflare en koppel je het domein aan de worker (Workers → mijnwindparknl → Settings → Domains & Routes → Custom domain). Pas daarna stopt de oude hosting met verkeer ontvangen.
 
@@ -364,7 +365,7 @@ Stroom: projectenlijst → locatie (kaart, adres zoeken, percelen vanaf zoom 16)
 | Bouwstenen, grafieken, minikaart, topbalk, stappenrail, overzicht, toasts | `src/studio/ui/*.tsx` |
 | Opmaak in de huisstijl (tokens apart, klassen `s-`) | `src/studio/ui/tokens.css`, `src/studio/studio.css` |
 
-Interface (volgens `docs/plan-projectstudio-ui.md`, concepten in `docs/projectstudio-concepten/`): navy topbalk met projectnaam (klik om te wijzigen), bewaarstatus, *Bewaren* (ook Ctrl/Cmd+S) en een menu; stappenrail links met status per stap, werkvlak in het midden en een projectoverzicht rechts (minikaart, kerngetallen, aanbod, referentievariant na Vergelijken, open punten). Stap 1 (locatie) en stap 4 (KNMI-stations) zijn een kaartpodium: de kaart vult het scherm, de stap staat in een donker paneel. Onder 1320 px klapt het overzicht in boven het werkvlak; op de telefoon worden de stappen een strook met een vaste onderbalk. De stap staat in de URL (`?stap=3`), de dag op de windparkpagina ook (`?dag=2025-10-03`). Weggaan met niet bewaarde wijzigingen vraagt eerst. Bij een nieuwe locatie zoekt de studio de woonplaats op (PDOK Locatieserver, omgekeerd) en bewaart die als `plaats`. De projectenlijst (`studio/v1/projects/index.json`) bevat per project ook `plaats`, `mw`, `varianten`, `compleet` en `punten` voor de projectkaarten. Grafieken zijn eigen SVG en canvas (geen grafiekbibliotheek); kaarten zijn MapLibre met PDOK, minikaarten zijn losse PDOK-tegels met SVG erover.
+Interface (volgens `docs/plan-projectstudio-ui.md`, concepten in `docs/projectstudio-concepten/` van commit `11e77d0`): navy topbalk met projectnaam (klik om te wijzigen), bewaarstatus, *Bewaren* (ook Ctrl/Cmd+S) en een menu; stappenrail links met status per stap, werkvlak in het midden en een projectoverzicht rechts (minikaart, kerngetallen, aanbod, referentievariant na Vergelijken, open punten). Stap 1 (locatie) en stap 4 (KNMI-stations) zijn een kaartpodium: de kaart vult het scherm, de stap staat in een donker paneel. Onder 1320 px klapt het overzicht in boven het werkvlak; op de telefoon worden de stappen een strook met een vaste onderbalk. De stap staat in de URL (`?stap=3`), de dag op de windparkpagina ook (`?dag=2025-10-03`). Weggaan met niet bewaarde wijzigingen vraagt eerst. Bij een nieuwe locatie zoekt de studio de woonplaats op (PDOK Locatieserver, omgekeerd) en bewaart die als `plaats`. De projectenlijst (`studio/v1/projects/index.json`) bevat per project ook `plaats`, `mw`, `varianten`, `compleet` en `punten` voor de projectkaarten. Grafieken zijn eigen SVG en canvas (geen grafiekbibliotheek); kaarten zijn MapLibre met PDOK, minikaarten zijn losse PDOK-tegels met SVG erover.
 
 Vergelijken in projectmodus: het windprofiel heet `studio:<hash van de parkkeuze>` (`isStudioProfile` in `src/electrolyser-wind.mjs`); de rekenworker krijgt het projectaanbod met de opdrachten mee. De andere windprofielen blijven alleen voor mijnwindpark.nl.
 

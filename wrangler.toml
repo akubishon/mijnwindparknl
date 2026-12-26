@@ -13,6 +13,10 @@ routes = [
   { pattern = "intern.mijnwindpark.nl", custom_domain = true },
 ]
 
+# worker/index.js is generated and not in git: compose it before every deploy.
+[build]
+command = "npm run compose"
+
 # Durable HARMONIE snapshots (harmonie/v1/{model}/{run}.json).
 [[r2_buckets]]
 binding = "BUCKET"

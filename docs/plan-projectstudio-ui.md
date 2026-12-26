@@ -1,6 +1,6 @@
 # Plan: Projectstudio mooier maken (interface)
 
-Status: **gebouwd** (fases 1–4) op 25 november 2026, in de stijl van de concepten in `docs/projectstudio-concepten/`; zie *Uitvoering* onderaan. Hoort bij `docs/plan-projectstudio.md`; de aanpak en de rekenkern blijven precies zoals daar staat. Dit plan gaat **alleen over de interface**.
+Status: **gebouwd** (fases 1–4) op 25 november 2026, in de stijl van de concepten in `docs/projectstudio-concepten/` (verwijderd, te vinden in commit `11e77d0`); zie *Uitvoering* onderaan. Hoort bij `docs/plan-projectstudio.md`; de aanpak en de rekenkern blijven precies zoals daar staat. Dit plan gaat **alleen over de interface**.
 
 ## Wat er nu mis is
 
@@ -27,7 +27,7 @@ De studio werkt, maar voelt als een formulier met tabellen:
 
 ## Concepten (schermafbeeldingen)
 
-In `docs/projectstudio-concepten/` staan statische conceptschermen, gemaakt met `maak-concepten.mjs`. Ze gebruiken de echte huisstijl, een echte PDOK-kaart en echte parken uit `windparken.geojson`. De getallen in de grafieken zijn **voorbeeldgegevens**, geen berekening. Elk scherm staat in `screenshots/` op 1600 px (`-breed`) en op 390 px (`-mobiel`).
+In `docs/projectstudio-concepten/` (commit `11e77d0`) staan statische conceptschermen, gemaakt met `maak-concepten.mjs`. Ze gebruiken de echte huisstijl, een echte PDOK-kaart en echte parken uit `windparken.geojson`. De getallen in de grafieken zijn **voorbeeldgegevens**, geen berekening. Elk scherm staat in `screenshots/` op 1600 px (`-breed`) en op 390 px (`-mobiel`).
 
 | Concept | Scherm | Idee |
 |---|---|---|
@@ -207,5 +207,5 @@ Controles:
 1. **Getallen ongewijzigd**: Bolsward geeft in de nieuwe tegels 173,8 GWh (173.848 MWh), 3.617 vollasturen, 98,7 % dekking en 51.902 momenten, gelijk aan de oude tabel; Vergelijken rekent en het overzicht toont de referentievariant.
 2. **Tests**: `tests/studio-status.test.mjs` (nieuw) en een uitbreiding van `tests/studio-routes.test.mjs`; `npm test` 306 van 306 groen, `npm run build` groen.
 3. **Bundel**: `studio.js` van 1.252 naar 1.338 KB (+6,9 %).
-4. **Browser**: alle schermen gecontroleerd op 1440 px en 390 px met een lokale worker, echte KNMI-reeksen (Houtribdijk en Stavoren 2025) en de catalogus uit de testfixture. Schermafbeeldingen, ook voor en na: `docs/projectstudio-concepten/resultaat/`.
+4. **Browser**: alle schermen gecontroleerd op 1440 px en 390 px met een lokale worker, echte KNMI-reeksen (Houtribdijk en Stavoren 2025) en de catalogus uit de testfixture. Schermafbeeldingen, ook voor en na: `docs/projectstudio-concepten/resultaat/` (commit `11e77d0`).
 
