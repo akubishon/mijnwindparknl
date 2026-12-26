@@ -84,7 +84,7 @@ test('no production is explicit and missing wear inputs never become zero cost',
  report=makeReport(input,{},2);
  assert.equal(report.economics.comparison.stack,null);
  assert.equal(report.checks.find(c=>c.label==='2 modules: stackvervanging').ok,false);
- assert.equal(report.calculations.find(c=>c.key==='stack').comparison,null);
+ assert.equal(report.calculations.find(c=>c.key==='yearShare').comparison,null);
  assert.ok(!JSON.stringify(report).includes('NaN'));
 });
 

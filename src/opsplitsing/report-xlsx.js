@@ -333,7 +333,7 @@
     both('standby', 'Standbyverbruik', 'MWh/jaar', (r, q) => input(r.standby_mwh, 'standby_mwh', q));
     const hoursFirst = yearRows.length + 1, maxModules = Math.max(base.modules, comparison.modules);
     for (let i = 0; i < maxModules; i++) both('hours' + (i + 1), 'Bedrijfsuren module ' + (i + 1), 'uur/jaar', (r, q) => i < r.modules ? input(r.eq_uren_per_module[i], 'uren_module_' + (i + 1), q) : null);
-    both('eq', 'Som slijtage-uren van alle modules', 'uur/jaar', (r, q, col) => fx('SUM(' + col + hoursFirst + ':' + col + (hoursFirst + r.modules - 1) + ')', 'slijtage_uren', q));
+    both('eq', 'Gemiddelde bedrijfsuren per module', 'uur/jaar', (r, q, col) => fx('SUM(' + col + hoursFirst + ':' + col + (hoursFirst + r.modules - 1) + ')/' + col + yearRow.modules, 'gemiddelde_bedrijfsuren', q));
     both('coverage', 'Dekking vóór jaaromrekening', 'uur', (r, q) => input(r.dekking_uur, 'dekking_uur', q));
     both('supply', 'Windaanbod na jaaromrekening', 'MWh/jaar', (r, q) => input(r.aanbod_mwh, 'aanbod_mwh', q));
     yearRows.push(['Toelichting', 'Geel zijn jaargemiddelden uit de simulatie. Jaarinvoer aanpassen simuleert geen nieuwe technische inzet.']);
@@ -360,14 +360,15 @@
     step('capex', 'capex', 'Totale bruto investering', '€', (col, w) => chain.capex(A, key => J(key, w), C('perKw', col)));
     step('subsidy', 'subsidie', 'Eenmalige investeringssubsidie', '€', () => chain.subsidy(A));
     step('crf', 'annuiteitsfactor', 'Annuïteitsfactor', '1/jaar', () => chain.crf(A), 'Bij 0 % rente: 1 / looptijd.');
-    step('annualCapital', 'kapitaal_per_jaar', 'Investering per jaar', '€/jaar', col => '(' + C('capex', col) + '-' + C('subsidy', col) + ')*' + C('crf', col));
-    step('opex', 'opex', 'Vaste exploitatiekosten', '€/jaar', col => A('opex_aandeel') + '*' + C('capex', col));
-    step('capitalOpex', 'kapitaal_en_opex', 'Kapitaal en vaste OPEX per jaar', '€/jaar', col => C('annualCapital', col) + '+' + C('opex', col));
-    step('stack', 'stackvervanging', 'Stackvervanging per jaar', '€/jaar', (col, w) => A('stack_aandeel') + '*(' + C('capex', col) + '/' + J('modules', w) + ')*' + J('eq', w) + '/' + A('stack_levensduur_uur'), 'Continue slijtagebenadering; geen kasstroom op één vervangingsdatum.');
+    step('stackShare', 'stackreservering', 'Reservering voor nieuwe stacks', '1/jaar', (col, w) => A('stack_aandeel') + '*' + J('eq', w) + '/' + A('stack_levensduur_uur'), 'Deel van de investering per jaar; geen kasstroom op één vervangingsdatum.');
+    step('yearShare', 'jaarpercentage', 'Jaarpercentage van de investering', '1/jaar', col => C('crf', col) + '+' + A('opex_aandeel') + '+' + C('stackShare', col), 'Aflossing met rente + vaste OPEX + nieuwe stacks.');
+    step('installation', 'installatiekosten', 'Installatiekosten per jaar', '€/jaar', col => C('capex', col) + '*' + C('yearShare', col) + '-' + C('subsidy', col) + '*' + C('crf', col));
+    step('stack', 'stackvervanging', 'Stackvervanging per jaar', '€/jaar', col => C('capex', col) + '*' + C('stackShare', col), 'Onderdeel van de installatiekosten.');
+    step('capitalOpex', 'kapitaal_en_opex', 'Kapitaal en vaste OPEX per jaar', '€/jaar', col => C('installation', col) + '-' + C('stack', col), 'De rest van de installatiekosten.');
     step('powerPrice', 'stroomprijs_totaal', 'Totale elektriciteitsprijs', '€/MWh', () => chain.powerPrice(A));
     step('energy', 'stroom_mwh', 'Stroom inclusief stand-by', 'MWh/jaar', (col, w) => J('power', w) + '+' + J('standby', w));
     step('electricity', 'stroomkosten', 'Elektriciteitskosten', '€/jaar', col => C('energy', col) + '*' + C('powerPrice', col));
-    step('annual', 'jaarkosten', 'Totale jaarkosten', '€/jaar', col => C('capitalOpex', col) + '+' + C('stack', col) + '+' + C('electricity', col));
+    step('annual', 'jaarkosten', 'Totale jaarkosten', '€/jaar', col => C('installation', col) + '+' + C('electricity', col));
     step('kwhPerKg', 'kwh_per_kg', 'Stroom per kilo waterstof', 'kWh/kg', (col, w) => 'IF(' + J('kg', w) + '>0,' + C('energy', col) + '*1000/' + J('kg', w) + ',"")');
     step('lcoh', 'lcoh', 'Kostprijs waterstof (LCOH)', '€/kg', (col, w) => 'IF(' + J('kg', w) + '>0,' + C('annual', col) + '/' + J('kg', w) + ',"")', 'Bij nul waterstof is de kostprijs niet gedefinieerd.');
     step('revenue', 'opbrengst_per_kg', 'Premie en zuurstofopbrengst', '€/kg', () => A('waterstofpremie_eur_kg') + '+' + A('zuurstofprijs_eur_t') + '*8/1000', 'Aangenomen: alle 8 kg zuurstof per kg waterstof worden verkocht.');
@@ -427,7 +428,7 @@
         line('standby', 'standby_mwh', 'Standbyverbruik', 'MWh/jaar', () => linked('standby', 'standby_mwh', row.standby_mwh));
         const first = caseRows.length + 1;
         row.eq_uren_per_module.forEach((hours, i) => line('hours' + (i + 1), 'uren_module_' + (i + 1), 'Bedrijfsuren module ' + (i + 1), 'uur/jaar', () => linked('hours' + (i + 1), 'uren_module_' + (i + 1), hours)));
-        line('eq', 'slijtage_uren', 'Som slijtage-uren', 'uur/jaar', () => fx('SUM(E' + first + ':E' + (caseRows.length) + ')', 'slijtage_uren', q));
+        line('eq', 'gemiddelde_bedrijfsuren', 'Gemiddelde bedrijfsuren per module', 'uur/jaar', () => fx('SUM(E' + first + ':E' + (caseRows.length) + ')/' + at.modules, 'gemiddelde_bedrijfsuren', q));
         own[row.modules] = at;
       }
       const label = key => byKey.get(key)?.label || key;
@@ -474,7 +475,7 @@
           line('capex' + row.modules, 'capex', 'Totale bruto investering', '€', chain.capex(V, key => at[key], helper.perKw), q, row.modules);
           lcohRefs.push(['E' + (caseRows.length + 1), row.modules]);
           line('lcoh' + row.modules, 'lcoh', 'Kostprijs waterstof (LCOH)', '€/kg',
-            'IF(' + at.kg + '>0,((' + capex + '-' + helper.subsidy + ')*' + helper.crf + '+' + V('opex_aandeel') + '*' + capex + '+' + V('stack_aandeel') + '*' + capex + '/' + at.modules + '*' + at.eq + '/' + V('stack_levensduur_uur') + '+(' + at.power + '+' + at.standby + ')*' + helper.powerPrice + ')/' + at.kg + ',"")', q, row.modules);
+            'IF(' + at.kg + '>0,(' + capex + '*(' + helper.crf + '+' + V('opex_aandeel') + '+' + V('stack_aandeel') + '*' + at.eq + '/' + V('stack_levensduur_uur') + ')-' + helper.subsidy + '*' + helper.crf + '+(' + at.power + '+' + at.standby + ')*' + helper.powerPrice + ')/' + at.kg + ',"")', q, row.modules);
         }
         const all = lcohRefs.map(([ref]) => ref).join(',');
         const cheapest = lcohRefs.slice(0, -1).reduceRight((rest, [ref, n]) => 'IF(' + ref + '=MIN(' + all + '),' + n + ',' + rest + ')', String(lcohRefs[lcohRefs.length - 1][1]));

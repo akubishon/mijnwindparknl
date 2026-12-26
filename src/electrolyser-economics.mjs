@@ -45,31 +45,35 @@ export function subsidy_eur(a) { return a.capex_subsidie_eur_kw * a.capaciteit_m
 export function revenue_eur_kg(a) { return a.waterstofpremie_eur_kg + a.zuurstofprijs_eur_t * OXYGEN_KG_PER_KG / 1000; }
 export function crf(a) { return a.rente ? a.rente / (1 - (1 + a.rente) ** -a.looptijd_jaar) : 1 / a.looptijd_jaar; }
 // result: {modules, waterstof_t, verbruik_mwh, standby_mwh, eq_uren_per_module}
+// Share of the CAPEX set aside per year for new stacks: stack share × mean operating hours / stack life.
+export function stack_share(result, a) { return a.stack_aandeel * (pySum(result.eq_uren_per_module) / result.modules) / a.stack_levensduur_uur; }
+// Share of the CAPEX the installation costs per year: repayment with interest + fixed OPEX + stacks.
+export function yearly_share(result, a) { return crf(a) + a.opex_aandeel + stack_share(result, a); }
+// LCOH = (CAPEX × yearly share + electricity × price) / kilos; a CAPEX subsidy only lowers the repayment.
 export function economics(result, a) {
- const n = result.modules, capex = capex_eur(a, n), module_capex = capex / n;
- // Continuous approximation: every equivalent operating hour uses up a share of a stack.
- const stack = pySum(result.eq_uren_per_module.map(e => a.stack_aandeel * module_capex * e / a.stack_levensduur_uur));
+ const capex = capex_eur(a, result.modules);
+ const installation = capex * yearly_share(result, a) - subsidy_eur(a) * crf(a);
  const power = (result.verbruik_mwh + result.standby_mwh) * power_price(a);
- const annual = (capex - subsidy_eur(a)) * crf(a) + a.opex_aandeel * capex + stack + power;
+ const annual = installation + power;
+ const stack = capex * stack_share(result, a);
  const kg = result.waterstof_t * 1000;
  const wear = result.eq_uren_per_module.filter(e => e);
  return {
   capex_meur: capex / 1e6, stack_meur_jaar: stack / 1e6, kosten_meur_jaar: annual / 1e6, stroom_meur_jaar: power / 1e6,
-  kapitaal_meur_jaar: ((capex - subsidy_eur(a)) * crf(a) + a.opex_aandeel * capex) / 1e6,
+  kapitaal_meur_jaar: (installation - stack) / 1e6,
   lcoh_eur_kg: kg ? annual / kg : null, netto_eur_kg: kg ? annual / kg - revenue_eur_kg(a) : null,
   jaren_tot_stackwissel: wear.length ? a.stack_levensduur_uur / Math.max(...wear) : null, prijs_per_kw: per_kw_eur(a),
  };
 }
 
 // ---------------------------------------------------------------- break-even price
-// annual(capex) = capex·(crf + opex + k_stack) − subsidy·crf + power, with k_stack = stack_aandeel·Σe/(n·L): linear in the CAPEX.
+// annual(capex) = capex·yearly_share − subsidy·crf + power: linear in the CAPEX.
 // capex_max is the CAPEX at which this setup reaches `targetLcoh` (the reference's LCOH) on its own production and energy use.
 export function capexForLcoh(result, a, targetLcoh) {
  const kg = result.waterstof_t * 1000;
  if (!finite(targetLcoh) || !(kg > 0)) return null;
- const wear = pySum(result.eq_uren_per_module) / result.modules / a.stack_levensduur_uur;
  const power = (result.verbruik_mwh + result.standby_mwh) * power_price(a);
- return (targetLcoh * kg - power + subsidy_eur(a) * crf(a)) / (crf(a) + a.opex_aandeel + a.stack_aandeel * wear);
+ return (targetLcoh * kg - power + subsidy_eur(a) * crf(a)) / yearly_share(result, a);
 }
 // Largest price per kW (stack) above (+) or below (−) the assumed price at which this setup still matches the reference.
 export function maxPremiumEurKw(result, a, targetLcoh) {

@@ -39,22 +39,27 @@
     const capex = calc((price, power, count, fixed) => price * power * 1000 + count * fixed * 1e6, perKw, a.capaciteit_mw, n, a.vaste_kosten_module_meur);
     const subsidy = calc((grant, power) => grant * power * 1000, a.capex_subsidie_eur_kw, a.capaciteit_mw);
     const annuity = calc((rate, years) => rate ? rate / (1 - (1 + rate) ** -years) : 1 / years, a.rente, a.looptijd_jaar);
+    // Jaarpercentage: het deel van de investering dat de installatie per jaar kost.
+    const hours = Array.isArray(row.eq_uren_per_module) && row.eq_uren_per_module.length === n ? calc((total, count) => total / count, sum(row.eq_uren_per_module), n) : null;
+    const stackShare = calc((share, mean, life) => share * mean / life, a.stack_aandeel, hours, a.stack_levensduur_uur);
+    const yearShare = calc((factor, fixed, replacement) => factor + fixed + replacement, annuity, a.opex_aandeel, stackShare);
+    const installation = calc((capital, share, grant, factor) => capital * share - grant * factor, capex, yearShare, subsidy, annuity);
+    // Dezelfde installatiekosten in delen, voor de kostentabel en de uitsplitsing.
     const financing = calc((capital, grant, factor) => (capital - grant) * factor, capex, subsidy, annuity);
     const opex = calc((share, capital) => share * capital, a.opex_aandeel, capex);
     const capitalAnnual = calc((capital, fixed) => capital + fixed, financing, opex);
-    const wearHours = Array.isArray(row.eq_uren_per_module) && row.eq_uren_per_module.length === n ? sum(row.eq_uren_per_module) : null;
-    const stack = calc((share, capital, count, hours, life) => share * capital / count * hours / life, a.stack_aandeel, capex, n, wearHours, a.stack_levensduur_uur);
+    const stack = calc((share, capital) => share * capital, stackShare, capex);
     const levies = calc((grid, tax, discount) => Math.max(0, grid + tax - discount), a.netkosten_eur_mwh, a.belasting_eur_mwh, a.korting_net_belasting_eur_mwh);
     const powerPrice = calc((price, charges) => price + charges, a.stroomprijs_eur_mwh, levies);
     const energy = calc((used, standby) => used + standby, row.verbruik_mwh, row.standby_mwh);
     const power = calc((mwh, price) => mwh * price, energy, powerPrice);
-    const annual = calc((capital, replacement, electricity) => capital + replacement + electricity, capitalAnnual, stack, power);
+    const annual = calc((plant, electricity) => plant + electricity, installation, power);
     const kg = calc(tonnes => tonnes * 1000, row.waterstof_t);
     const lcoh = kg > 0 ? calc((euro, hydrogen) => euro / hydrogen, annual, kg) : null;
     const revenue = calc((premium, oxygen) => premium + oxygen * 8 / 1000, a.waterstofpremie_eur_kg, a.zuurstofprijs_eur_t);
     const net = calc((gross, credit) => gross - credit, lcoh, revenue);
     const kwhPerKg = kg > 0 ? calc((mwh, hydrogen) => mwh * 1000 / hydrogen, energy, kg) : null;
-    return {perKw, capex, subsidy, annuity, financing, opex, capitalAnnual, wearHours, stack, levies, powerPrice, energy, power, annual, kg, lcoh, revenue, net, kwhPerKg};
+    return {perKw, capex, subsidy, annuity, hours, stackShare, yearShare, installation, financing, opex, capitalAnnual, stack, levies, powerPrice, energy, power, annual, kg, lcoh, revenue, net, kwhPerKg};
   }
 
   const START_NOTE = 'Start/stop-slijtage zit niet in de kosten: sinds de feedback van 28 oktober tellen starts en lastwisselingen niet als extra bedrijfsuren. Meer modules starten in totaal vaker, dus meer modules lijken daardoor iets gunstiger dan ze zijn.';
@@ -205,13 +210,13 @@
     add('capex', 'Bruto investering (CAPEX)', 'Prijs per kW × totaal MW × 1.000 + aantal modules × vaste modulekosten × 1.000.000', '€', [b.capex,c.capex], both((r,e) => `${sig(e.perKw)} × ${num(a.capaciteit_mw)} × 1.000 + ${num(r.modules)} × ${num(a.vaste_kosten_module_meur)} × 1.000.000`));
     add('subsidy', 'Eenmalige CAPEX-subsidie', 'Subsidie per kW × totaal MW × 1.000', '€', [b.subsidy,c.subsidy], both(() => `${num(a.capex_subsidie_eur_kw)} × ${num(a.capaciteit_mw)} × 1.000`));
     add('annuity', 'Annuïteitsfactor', 'r / (1 − (1 + r)^−looptijd); bij 0 % rente: 1 / looptijd', 'per jaar', [b.annuity,c.annuity], both(() => a.rente === 0 ? `1 / ${num(a.looptijd_jaar)}` : `${num(a.rente)} / (1 − (1 + ${num(a.rente)})^−${num(a.looptijd_jaar)})`));
-    add('financing', 'Investering omgerekend naar jaarkosten', '(Bruto investering − eenmalige subsidie) × annuïteitsfactor', '€/jaar', [b.financing,c.financing], both((r,e) => `(${eur(e.capex)} − ${eur(e.subsidy)}) × ${sig(e.annuity)}`));
-    add('opex', 'Vaste exploitatiekosten', 'OPEX-aandeel × bruto investering', '€/jaar', [b.opex,c.opex], both((r,e) => `${num(a.opex_aandeel)} × ${eur(e.capex)}`));
-    add('wearHours', 'Som slijtage-uren', 'Som van de bedrijfsuren van alle modules; starts en lastwisselingen tellen niet mee', 'bedrijfsuren/jaar', [b.wearHours,c.wearHours], both(r => Array.isArray(r.eq_uren_per_module) ? r.eq_uren_per_module.map(hours => sig(hours)).join(' + ') : 'niet beschikbaar'));
-    add('stack', 'Jaarlijkse stackvervanging', 'Stackaandeel × (bruto investering / aantal modules) × som slijtage-uren / stacklevensduur', '€/jaar', [b.stack,c.stack], both((r,e) => `${num(a.stack_aandeel)} × (${eur(e.capex)} / ${num(r.modules)}) × ${sig(e.wearHours)} / ${num(a.stack_levensduur_uur)}`));
+    add('hours', 'Gemiddelde bedrijfsuren per module', 'Som van de bedrijfsuren van alle modules / aantal modules; starts en lastwisselingen tellen niet mee', 'bedrijfsuren/jaar', [b.hours,c.hours], both(r => Array.isArray(r.eq_uren_per_module) ? `(${r.eq_uren_per_module.map(hours => sig(hours)).join(' + ')}) / ${num(r.modules)}` : 'niet beschikbaar'));
+    add('stackShare', 'Reservering voor nieuwe stacks', 'Stackaandeel × gemiddelde bedrijfsuren / stacklevensduur', 'per jaar', [b.stackShare,c.stackShare], both((r,e) => `${num(a.stack_aandeel)} × ${sig(e.hours)} / ${num(a.stack_levensduur_uur)}`));
+    add('yearShare', 'Jaarpercentage van de investering', 'Annuïteitsfactor + OPEX-aandeel + reservering voor nieuwe stacks', 'per jaar', [b.yearShare,c.yearShare], both((r,e) => `${sig(e.annuity)} + ${num(a.opex_aandeel)} + ${sig(e.stackShare)}`));
+    add('installation', 'Installatiekosten per jaar', 'Bruto investering × jaarpercentage − eenmalige subsidie × annuïteitsfactor', '€/jaar', [b.installation,c.installation], both((r,e) => `${eur(e.capex)} × ${sig(e.yearShare)} − ${eur(e.subsidy)} × ${sig(e.annuity)}`));
     add('powerPrice', 'Totale stroomprijs', 'Stroomprijs + MAX(0; netkosten + belasting − korting)', '€/MWh', [b.powerPrice,c.powerPrice], both(() => `${num(a.stroomprijs_eur_mwh)} + MAX(0; ${num(a.netkosten_eur_mwh)} + ${num(a.belasting_eur_mwh)} − ${num(a.korting_net_belasting_eur_mwh)})`));
     add('power', 'Jaarlijkse elektriciteitskosten', '(Productieverbruik + warmhoudverbruik) × totale stroomprijs', '€/jaar', [b.power,c.power], both((r,e) => `${sig(e.energy)} × ${num(e.powerPrice)}`));
-    add('annual', 'Totale jaarkosten', 'Investering per jaar + vaste exploitatiekosten + stackvervanging + elektriciteit', '€/jaar', [b.annual,c.annual], both((r,e) => [e.financing,e.opex,e.stack,e.power].map(eur).join(' + ')));
+    add('annual', 'Totale jaarkosten', 'Installatiekosten per jaar + elektriciteitskosten', '€/jaar', [b.annual,c.annual], both((r,e) => [e.installation,e.power].map(eur).join(' + ')));
     add('lcoh', 'Bruto kostprijs (LCOH)', 'Totale jaarkosten / waterstof per jaar', '€/kg', [b.lcoh,c.lcoh], both((r,e) => e.kg > 0 ? `${eur(e.annual)} / ${ton(e.kg)}` : 'Geen productie: kostprijs niet gedefinieerd'));
     add('revenue', 'Premie en zuurstofopbrengst', 'Waterstofpremie + zuurstofprijs per ton × 8 kg zuurstof per kg waterstof / 1.000', '€/kg', [b.revenue,c.revenue], both(() => `${num(a.waterstofpremie_eur_kg)} + ${num(a.zuurstofprijs_eur_t)} × 8 / 1.000`));
     add('net', 'Netto kostprijs na opbrengsten', 'Bruto kostprijs − premie en zuurstofopbrengst', '€/kg', [b.net,c.net], both((r,e) => `${price(e.lcoh)} − ${price(e.revenue)}`));
